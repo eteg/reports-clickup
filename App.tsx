@@ -106,16 +106,14 @@ const parseSummaryContent = (rawText: string): SummaryContent[] => {
 
 const App: React.FC = () => {
     // State
-    const [clickupApiKey, setClickupApiKey] = useState('');
-    const [activeClickupApiKey, setActiveClickupApiKey] = useState(''); // Key that triggers data loading
-    // REVERT: Re-added Gemini API key state to allow user input.
-    const [geminiApiKey, setGeminiApiKey] = useState('');
-    const [activeGeminiApiKey, setActiveGeminiApiKey] = useState('');
     const [isLoading, setIsLoading] = useState(false);
     const [isGenerating, setIsGenerating] = useState(false);
     const [loaderMessage, setLoaderMessage] = useState('');
     const [error, setError] = useState<string | null>(null);
     const [isHelpModalOpen, setIsHelpModalOpen] = useState(false);
+    // Gemini API key (usada no cliente para chamadas ao Google AI Studio)
+    const [geminiApiKey, setGeminiApiKey] = useState('');
+    const [activeGeminiApiKey, setActiveGeminiApiKey] = useState('');
 
     // Data State
     const [teams, setTeams] = useState<ClickUpTeam[]>([]);
@@ -154,24 +152,8 @@ const App: React.FC = () => {
         label: value.label
     })), []);
 
-    // Load API keys from localStorage on initial render
-    useEffect(() => {
-        const savedClickupKey = localStorage.getItem('clickupApiKey');
-        if (savedClickupKey) {
-            setClickupApiKey(savedClickupKey);
-            setActiveClickupApiKey(savedClickupKey);
-        }
-        // REVERT: Re-added logic for loading Gemini API key from localStorage.
-        const savedGeminiKey = localStorage.getItem('geminiApiKey');
-        if (savedGeminiKey) {
-            setGeminiApiKey(savedGeminiKey);
-            setActiveGeminiApiKey(savedGeminiKey);
-        }
-    }, []);
 
     const handleLoadInitialData = useCallback(async () => {
-        if (!activeClickupApiKey) return;
-        
         setError(null);
         setIsLoading(true);
         setLoaderMessage("Carregando dados do ClickUp...");
@@ -190,7 +172,7 @@ const App: React.FC = () => {
         setGeneratedCharts([]);
 
         try {
-            const fetchedTeams = await clickupService.getTeams(activeClickupApiKey);
+            const fetchedTeams = await clickupService.getTeams();
             setTeams(fetchedTeams);
         } catch (e) {
             if (e instanceof Error) setError(e.message);
@@ -198,25 +180,31 @@ const App: React.FC = () => {
         } finally {
             setIsLoading(false);
         }
-    }, [activeClickupApiKey]);
+    }, []);
 
-    // Effect to fetch teams when the active API key is set
+    // Carrega chave do Gemini do localStorage ao iniciar
     useEffect(() => {
+        const savedGeminiKey = localStorage.getItem('geminiApiKey');
+        if (savedGeminiKey) {
+            setGeminiApiKey(savedGeminiKey);
+            setActiveGeminiApiKey(savedGeminiKey);
+        }
+        // Carrega dados do ClickUp ao iniciar
         handleLoadInitialData();
     }, [handleLoadInitialData]);
 
     // Effect to fetch spaces and users when a team is selected
     useEffect(() => {
-        if (!selectedTeam || !activeClickupApiKey) return;
+        if (!selectedTeam) return;
         
         const fetchTeamData = async () => {
             setIsLoading(true);
-            setLoaderMessage("Carregando espaços, usuários e tipos de tarefa...");
+            setLoaderMessage("Carregando espaços e tipos de tarefa...");
             setError(null);
             try {
                 const [fetchedSpaces, fetchedCustomTypes] = await Promise.all([
-                    clickupService.getSpaces(activeClickupApiKey, selectedTeam),
-                    clickupService.getCustomTaskTypes(activeClickupApiKey, selectedTeam),
+                    clickupService.getSpaces(selectedTeam),
+                    clickupService.getCustomTaskTypes(selectedTeam),
                 ]);
 
                 setSpaces(fetchedSpaces);
@@ -238,18 +226,18 @@ const App: React.FC = () => {
         };
 
         fetchTeamData();
-    }, [selectedTeam, activeClickupApiKey, teams]);
+    }, [selectedTeam, teams]);
     
     // Effect to fetch folders when a space is selected
     useEffect(() => {
-        if (!selectedSpace || !activeClickupApiKey) return;
-
+        if (!selectedSpace) return;
+        
         const fetchFolders = async () => {
             setIsLoading(true);
             setLoaderMessage("Carregando diretórios...");
             setError(null);
             try {
-                const fetchedFolders = await clickupService.getFolders(activeClickupApiKey, selectedSpace);
+                const fetchedFolders = await clickupService.getFolders(selectedSpace);
                 setFolders(fetchedFolders);
             } catch(e) {
                 if (e instanceof Error) setError(e.message);
@@ -258,18 +246,18 @@ const App: React.FC = () => {
             }
         };
         fetchFolders();
-    }, [selectedSpace, activeClickupApiKey]);
+    }, [selectedSpace]);
 
     // Effect to fetch lists when a folder is selected
     useEffect(() => {
-        if (!selectedFolder || !activeClickupApiKey) return;
+        if (!selectedFolder) return;
         
         const fetchLists = async () => {
             setIsLoading(true);
             setLoaderMessage("Carregando listas/sprints...");
             setError(null);
             try {
-                const fetchedLists = await clickupService.getLists(activeClickupApiKey, selectedFolder);
+                const fetchedLists = await clickupService.getLists(selectedFolder);
                 setLists(fetchedLists);
             } catch(e) {
                 if (e instanceof Error) setError(e.message);
@@ -278,21 +266,15 @@ const App: React.FC = () => {
             }
         };
         fetchLists();
-    }, [selectedFolder, activeClickupApiKey]);
+    }, [selectedFolder]);
 
     // Event Handlers
-    const handleApiKeySave = () => {
-        localStorage.setItem('clickupApiKey', clickupApiKey);
-        // REVERT: Re-added saving Gemini API key to localStorage.
-        localStorage.setItem('geminiApiKey', geminiApiKey);
-        if (clickupApiKey) {
-            setActiveClickupApiKey(clickupApiKey); // This will trigger the data loading effect
-        }
-        if (geminiApiKey) {
-            setActiveGeminiApiKey(geminiApiKey);
-        }
-    };
     
+    const handleSaveGeminiKey = useCallback(() => {
+        localStorage.setItem('geminiApiKey', geminiApiKey);
+        setActiveGeminiApiKey(geminiApiKey);
+    }, [geminiApiKey]);
+
     const handleChartSelectionChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
         const { id, checked } = e.target;
         setSelectedCharts(prev =>
@@ -314,7 +296,7 @@ const App: React.FC = () => {
 
         try {
             setLoaderMessage("Buscando tarefas da sprint...");
-            let tasks = await clickupService.getTasksForList(activeClickupApiKey, selectedList);
+            let tasks = await clickupService.getTasksForList(selectedList);
 
             if (selectedUser) {
                 tasks = tasks.filter(task => 
@@ -342,7 +324,7 @@ const App: React.FC = () => {
             const tasksWithComments = await Promise.all(
                 tasks.map(async (task) => {
                     try {
-                        const comments = await clickupService.getTaskComments(activeClickupApiKey, task.id);
+                        const comments = await clickupService.getTaskComments(task.id);
                         return { ...task, comments: comments || [] };
                     } catch (error) {
                         console.warn(`Não foi possível buscar comentários para a tarefa ${task.id}:`, error);
@@ -548,20 +530,8 @@ ${promptData}
 
                 <main className="bg-white p-6 rounded-2xl shadow-lg">
                     <div className="mb-6 border-b pb-6">
-                        <h2 className="text-xl font-semibold mb-3">1. Configuração da API</h2>
+                        <h2 className="text-xl font-semibold mb-3">1. Configuração</h2>
                         <div className="space-y-4">
-                            <div>
-                                <label htmlFor="clickup-api-key" className="block text-sm font-medium text-gray-700 mb-1">ClickUp API Key</label>
-                                <input
-                                    type="password"
-                                    id="clickup-api-key"
-                                    className="w-full p-2 border border-gray-300 rounded-lg shadow-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                                    placeholder="Cole sua chave de API do ClickUp aqui"
-                                    value={clickupApiKey}
-                                    onChange={(e) => setClickupApiKey(e.target.value)}
-                                />
-                            </div>
-                            {/* REVERT: Re-added Gemini API Key input field. */}
                             <div>
                                 <label htmlFor="gemini-api-key" className="block text-sm font-medium text-gray-700 mb-1">Gemini API Key</label>
                                 <input
@@ -572,14 +542,17 @@ ${promptData}
                                     value={geminiApiKey}
                                     onChange={(e) => setGeminiApiKey(e.target.value)}
                                 />
+                                <p className="text-xs text-gray-500 mt-1">O ClickUp é conectado via OAuth no próprio app (sem API Key).</p>
                             </div>
                         </div>
-                        <div className="flex items-center justify-between mt-4">
-                            <button onClick={handleApiKeySave} className="bg-blue-600 text-white font-semibold py-2 px-4 rounded-lg hover:bg-blue-700 transition-colors shadow disabled:bg-gray-400" disabled={!clickupApiKey || isLoading}>
-                                {isLoading ? 'Carregando...' : 'Salvar e Carregar Dados'}
+                        <div className="flex items-center justify-between mt-4 gap-2 flex-wrap">
+                            <button onClick={handleSaveGeminiKey} className="bg-green-600 text-white font-semibold py-2 px-4 rounded-lg hover:bg-green-700 transition-colors shadow disabled:bg-gray-400" disabled={!geminiApiKey}>
+                                Salvar Chave
                             </button>
-                            {/* REVERT: Reverted help link text. */}
-                            <button onClick={() => setIsHelpModalOpen(true)} className="text-sm text-blue-600 hover:underline">Precisa de ajuda para encontrar as chaves?</button>
+                            <button onClick={handleLoadInitialData} className="bg-blue-600 text-white font-semibold py-2 px-4 rounded-lg hover:bg-blue-700 transition-colors shadow" disabled={isLoading}>
+                                {isLoading ? 'Carregando...' : 'Recarregar dados do ClickUp'}
+                            </button>
+                            <button onClick={() => setIsHelpModalOpen(true)} className="text-sm text-blue-600 hover:underline">Precisa de ajuda?</button>
                         </div>
                     </div>
 

@@ -1,65 +1,52 @@
 import type { ClickUpTeam, ClickUpSpace, ClickUpFolder, ClickUpList, ClickUpTask, ClickUpComment, ClickUpCustomTaskType } from '../types';
+import { callFunction } from './backend';
 
-const CLICKUP_API_BASE = 'https://api.clickup.com/api/v2';
+// Todas as chamadas ao ClickUp agora são feitas via backend autenticado (Cloud Functions).
+// Não há mais suporte a API Key no cliente.
 
-const fetchClickUp = async <T,>(endpoint: string, apiKey: string): Promise<T> => {
-    const headers = {
-        'Authorization': apiKey,
-        'Content-Type': 'application/json'
-    };
-    const response = await fetch(`${CLICKUP_API_BASE}${endpoint}`, { headers });
-    if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(`ClickUp API Error: ${errorData.err} (Code: ${errorData.ECODE})`);
+export const getTeams = async (): Promise<ClickUpTeam[]> => {
+  const data = await callFunction<{ teams: ClickUpTeam[] }>(`/clickup/teams`);
+  return data.teams;
+};
+
+export const getSpaces = async (teamId: string): Promise<ClickUpSpace[]> => {
+  const data = await callFunction<{ spaces: ClickUpSpace[] }>(`/clickup/spaces/${teamId}`);
+  return data.spaces;
+};
+
+export const getFolders = async (spaceId: string): Promise<ClickUpFolder[]> => {
+  const data = await callFunction<{ folders: ClickUpFolder[] }>(`/clickup/folders/${spaceId}`);
+  return data.folders;
+};
+
+export const getLists = async (folderId: string): Promise<ClickUpList[]> => {
+  const data = await callFunction<{ lists: ClickUpList[] }>(`/clickup/lists/${folderId}`);
+  return data.lists;
+};
+
+export const getTasksForList = async (listId: string): Promise<ClickUpTask[]> => {
+  // paginação no backend é suportada via query page, aqui agregamos como antes
+  let allTasks: ClickUpTask[] = [];
+  let page = 0;
+  let hasMoreTasks = true;
+  while (hasMoreTasks) {
+    const data = await callFunction<{ tasks: ClickUpTask[] }>(`/clickup/tasks/${listId}?page=${page}`);
+    if (data.tasks && data.tasks.length > 0) {
+      allTasks = allTasks.concat(data.tasks);
+      page++;
+    } else {
+      hasMoreTasks = false;
     }
-    return await response.json() as T;
+  }
+  return allTasks;
 };
 
-export const getTeams = async (apiKey: string): Promise<ClickUpTeam[]> => {
-    const data = await fetchClickUp<{ teams: ClickUpTeam[] }>('/team', apiKey);
-    return data.teams;
+export const getTaskComments = async (taskId: string): Promise<ClickUpComment[]> => {
+  const data = await callFunction<{ comments: ClickUpComment[] }>(`/clickup/task-comments/${taskId}`);
+  return data.comments;
 };
 
-export const getSpaces = async (apiKey: string, teamId: string): Promise<ClickUpSpace[]> => {
-    const data = await fetchClickUp<{ spaces: ClickUpSpace[] }>(`/team/${teamId}/space?archived=false`, apiKey);
-    return data.spaces;
-};
-
-export const getFolders = async (apiKey: string, spaceId: string): Promise<ClickUpFolder[]> => {
-    const data = await fetchClickUp<{ folders: ClickUpFolder[] }>(`/space/${spaceId}/folder?archived=false`, apiKey);
-    return data.folders;
-};
-
-export const getLists = async (apiKey: string, folderId: string): Promise<ClickUpList[]> => {
-    const data = await fetchClickUp<{ lists: ClickUpList[] }>(`/folder/${folderId}/list?archived=false`, apiKey);
-    return data.lists;
-};
-
-export const getTasksForList = async (apiKey: string, listId: string): Promise<ClickUpTask[]> => {
-    let allTasks: ClickUpTask[] = [];
-    let page = 0;
-    let hasMoreTasks = true;
-
-    while (hasMoreTasks) {
-        const endpoint = `/list/${listId}/task?archived=false&include_closed=true&subtasks=true&page=${page}&include_timl=true`;
-        const tasksData = await fetchClickUp<{ tasks: ClickUpTask[] }>(endpoint, apiKey);
-        
-        if (tasksData.tasks && tasksData.tasks.length > 0) {
-            allTasks = allTasks.concat(tasksData.tasks);
-            page++;
-        } else {
-            hasMoreTasks = false;
-        }
-    }
-    return allTasks;
-};
-
-export const getTaskComments = async (apiKey: string, taskId: string): Promise<ClickUpComment[]> => {
-    const data = await fetchClickUp<{ comments: ClickUpComment[] }>(`/task/${taskId}/comment`, apiKey);
-    return data.comments;
-};
-
-export const getCustomTaskTypes = async (apiKey: string, teamId: string): Promise<ClickUpCustomTaskType[]> => {
-    const data = await fetchClickUp<{ custom_items: ClickUpCustomTaskType[] }>(`/team/${teamId}/custom_item`, apiKey);
-    return data.custom_items;
+export const getCustomTaskTypes = async (teamId: string): Promise<ClickUpCustomTaskType[]> => {
+  const data = await callFunction<{ custom_items: ClickUpCustomTaskType[] }>(`/clickup/custom-task-types/${teamId}`);
+  return data.custom_items;
 };
