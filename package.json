@@ -1,23 +1,16 @@
 {
-  "name": "gerador-de-resumo-clickup-com-gemini",
+  "name": "reports-clickup",
+  "version": "1.0.0",
   "private": true,
-  "version": "0.0.0",
-  "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview"
+    "dev:frontend": "pnpm --filter frontend dev",
+    "dev:functions": "echo 'Nenhum script dev para functions'",
+    "build": "pnpm build:frontend && pnpm build:functions",
+    "build:frontend": "pnpm --filter frontend build",
+    "build:functions": "pnpm --filter functions build:zip",
+    "install-all": "pnpm install"
   },
-  "dependencies": {
-    "react": "^19.2.0",
-    "react-dom": "^19.2.0",
-    "@google/genai": "^1.27.0",
-    "file-saver": "2.0.5"
-  },
-  "devDependencies": {
-    "@types/node": "^22.14.0",
-    "@vitejs/plugin-react": "^5.0.0",
-    "typescript": "~5.8.2",
-    "vite": "^6.2.0"
-  }
+  "keywords": [],
+  "author": "",
+  "license": "ISC"
 }
